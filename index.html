@@ -1514,7 +1514,7 @@ function gate(){
  loadGsi();on('gg',connect);on('guest',e=>{e.stopPropagation();try{put('ms_guest',1)}catch(e){}tapScreen()});
 }
 function tapScreen(){
- page(`<div class="auth-spacer"></div><button class="tap low" id="tap">화면을 터치하여 게임 시작</button><button class="sub" id="out">${ME?`${ME}님 · 로그아웃`:'계정 연결하기'}</button>`,false);
+ page(`<div class="auth-spacer"></div><button class="tap low" id="tap">화면을 터치하여 게임 시작</button><button class="sub" id="out">${ME?`${(users[ME].google.email||'').split('@')[0]||ME}님 · 로그아웃`:'계정 연결하기'}</button>`,false);
  on('tap',loading);box.onclick=e=>{if(!e.target.closest('#out'))loading()};
  on('out',e=>{e.stopPropagation();box.onclick=null;try{put('ms_session',null);put('ms_guest',null);if(ME)put('ms_google',null)}catch(x){}ME?location.reload():gate()});
 }
@@ -1559,11 +1559,12 @@ function enter(id,join){
 function link(id,join){const all=read('ms_users',{});all[id].google=google_;put('ms_users',all);enter(id,join)}
 function linked(sub,email){
  google_={sub,email};
- try{put('ms_google',google_)}catch(e){}
- // 구글 계정이 이미 다른 게임 계정에 연결되어 있어도 자동 로그인하지 않는다.
- // 같은 구글 계정으로 새 게임 계정을 추가 생성할 수 있도록 매번 선택 화면을 보여준다.
- page(`<h2>구글 연결 완료</h2><p>연결된 구글 계정: ${email||'Google 계정'}</p><p>사용할 게임 계정을 선택해 주세요.</p><button class="main" id="in">기존 게임 계정 로그인</button><button id="join">새 게임 계정 만들기</button><button id="other">다른 구글 계정 사용</button>`);
- on('in',()=>form(false));on('join',()=>form(true));on('other',()=>{google_=null;try{put('ms_google',null)}catch(e){}gate()});
+ const all=read('ms_users',{});
+ // 이 구글 계정의 게임 계정이 있으면 그대로, 없으면 자동으로 만든다
+ let id=Object.keys(all).find(k=>all[k].google&&all[k].google.sub===sub),join=false;
+ if(!id){id='g'+sub;join=true;all[id]={agreedAt:new Date().toISOString()}}
+ all[id].google=google_;
+ try{put('ms_users',all);put('ms_google',google_);enter(id,join)}catch(e){alert('저장할 수 없어요. 브라우저 저장 공간을 확인해 주세요.')}
 }
 let gClient=null;
 function loadGsi(){
