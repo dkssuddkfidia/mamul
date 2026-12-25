@@ -233,6 +233,7 @@ button.line{padding:10px 12px;background:var(--panel);flex:none}
 .posts .dot::after{position:absolute;top:2px;right:4px}
 .post{border:1px solid var(--line);border-radius:14px;background:var(--soft);padding:12px;flex:none;display:flex;flex-direction:column;gap:8px}
 .post p{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#gbtn{display:flex;justify-content:center;align-items:center;min-height:56px;color-scheme:light;transform:scale(1.35)}#gbtn iframe{color-scheme:light}
 </style>
 <div id="wrap">
 <canvas id="c" aria-label="게임 화면"></canvas>
@@ -1568,7 +1569,7 @@ function connect(){
  if(!GOOGLE_CLIENT_ID){$('gbtn').innerHTML='<button class="main" id="fake">테스트 연결 (실제 구글 아님)</button>';on('fake',()=>linked('test-google',''));return}
  const go=()=>{google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,callback:r=>{
    const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(r.credential.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));linked(d.sub,d.email)}});
-  google.accounts.id.renderButton($('gbtn'),{theme:'filled_blue',size:'large',text:'continue_with'})};
+  google.accounts.id.renderButton($('gbtn'),{theme:'filled_black',size:'medium',shape:'pill',text:'continue_with',logo_alignment:'center',width:220,locale:'ko'})};
  if(window.google&&google.accounts)return go();
  const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=go;t.onerror=()=>err('구글 로그인을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');document.head.appendChild(t);
 }
