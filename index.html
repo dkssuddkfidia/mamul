@@ -857,8 +857,9 @@ function lobby(){
   <button id="wipe">${wipe?'한 번 더 누르면 모두 지워져요':'저장 데이터 초기화'}</button>`;
   $('snd').onclick=()=>{save.sound=!save.sound;muteLabel();persist();lobby()};
   $('vib').onclick=()=>{save.vib=!save.vib;persist();lobby()};
-  $('logout').onclick=()=>{persist();try{put('ms_session',null);put('ms_guest',null);put('ms_google',null)}catch(e){}location.reload()};
-  if($('delacc'))$('delacc').onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 계정과 저장 데이터가 삭제돼요';return}try{const all=read('ms_users',{});delete all[ME];localStorage.setItem('ms_users',JSON.stringify(all));localStorage.removeItem(KEY);localStorage.removeItem('ms_session');localStorage.removeItem('ms_google')}catch(x){}location.reload()};
+  $('logout').onclick=e=>{const b=e.currentTarget;if(!ME&&!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 게스트 데이터가 삭제돼요';return}
+    persist();try{put('ms_session',null);put('ms_guest',null);put('ms_google',null);if(!ME)localStorage.removeItem(KEY)}catch(x){}location.reload()};
+    if($('delacc'))$('delacc').onclick=e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='한 번 더 누르면 계정과 저장 데이터가 삭제돼요';return}try{const all=read('ms_users',{});delete all[ME];localStorage.setItem('ms_users',JSON.stringify(all));localStorage.removeItem(KEY);localStorage.removeItem('ms_session');localStorage.removeItem('ms_google')}catch(x){}location.reload()};
    $('wipe').onclick=()=>{if(!wipe){wipe=true;return lobby()}try{localStorage.removeItem(KEY)}catch(e){}
    Object.assign(save,{gold:0,gems:0,best:0,map:0,open:0,key:0,gate:false,gateDone:false,sound:true,vib:true,skills:[...DECK],total:0,daily:null,att:{date:'',n:0},ab:[],sk:[],cards:{}},fresh());wipe=false;view=0;notice='';drawn=[];muteLabel();persist();lobby()};
  }
@@ -1510,7 +1511,7 @@ let google_=read('ms_google',null); // 방금 연결한 구글 계정
 /* 처음: 구글 연결 또는 게스트 */
 function gate(){
  page(`<div class="auth-spacer"></div><button class="pick2 low" id="gg"><img src="google-g.png" alt="" onerror="this.style.visibility='hidden'"><b>Google로 계속하기</b></button><button class="pick2" id="guest"><svg viewBox="0 0 24 24" aria-hidden="true" fill="#5f6368"><circle cx="12" cy="8" r="4.5"/><path d="M3 21c0-5 4-7 9-7s9 2 9 7z"/></svg><b>게스트로 시작</b></button>`,false);
- on('gg',connect);on('guest',e=>{e.stopPropagation();try{put('ms_guest',1)}catch(e){}tapScreen()});
+ loadGsi();on('gg',connect);on('guest',e=>{e.stopPropagation();try{put('ms_guest',1)}catch(e){}tapScreen()});
 }
 function tapScreen(){
  page(`<div class="auth-spacer"></div><button class="tap low" id="tap">화면을 터치하여 게임 시작</button><button class="sub" id="out">${ME?`${ME}님 · 로그아웃`:'계정 연결하기'}</button>`,false);
@@ -1522,7 +1523,7 @@ function loading(){
  page(`<div class="auth-spacer"></div><p class="low" id="pct">게임 시작 중… 0%</p><div id="load" role="progressbar"><i></i></div>`,false);
  const t0=Date.now();
  timer=setInterval(()=>{const p=Math.min(100,Math.floor((Date.now()-t0)/22));$('pct').textContent=`게임 시작 중… ${p}%`;$('load').firstChild.style.width=p+'%';
-  if(p===100){clearInterval(timer);setTimeout(()=>{box.remove();menu()},250)}},30);
+  if(p===100){clearInterval(timer);setTimeout(()=>{box.remove();menu();intro()},250)}},30);
 }
 const TERMS=`<details><summary>이용약관 보기</summary><p>계정 도용, 데이터 조작, 비정상 프로그램 사용을 금지합니다. 테스트 중인 게임이라 저장 데이터가 사라지거나 서비스가 바뀔 수 있습니다.</p></details>`;
 const PRIVACY=`<details><summary>개인정보 수집·이용 안내 보기</summary><p>수집 항목: 게임 아이디, 비밀번호(암호화 값), 구글 계정 식별자와 이메일<br>목적: 로그인, 계정 연동, 게임 진행 저장<br>보유 기간: 탈퇴(데이터 삭제) 시까지. 현재는 이 기기의 브라우저에만 저장됩니다.<br>동의를 거부할 수 있으며, 거부하면 가입할 수 없습니다.</p></details>`;
@@ -1564,16 +1565,70 @@ function linked(sub,email){
  page(`<h2>구글 연결 완료</h2><p>연결된 구글 계정: ${email||'Google 계정'}</p><p>사용할 게임 계정을 선택해 주세요.</p><button class="main" id="in">기존 게임 계정 로그인</button><button id="join">새 게임 계정 만들기</button><button id="other">다른 구글 계정 사용</button>`);
  on('in',()=>form(false));on('join',()=>form(true));on('other',()=>{google_=null;try{put('ms_google',null)}catch(e){}gate()});
 }
+let gClient=null;
+function loadGsi(){
+ if(gClient)return;
+ const make=()=>{gClient=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'openid email',
+  callback:async r=>{
+   if(!r.access_token)return;
+   try{const d=await(await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.access_token}})).json();
+    if(!d.sub)throw 0;linked(d.sub,d.email)}catch(e){alert('구글 계정 정보를 가져오지 못했어요. 다시 눌러 주세요.')}
+  }})};
+ if(window.google&&google.accounts&&google.accounts.oauth2)return make();
+ if($('gsi'))return;
+ const t=document.createElement('script');t.id='gsi';t.src='https://accounts.google.com/gsi/client';t.onload=make;t.onerror=()=>t.remove();document.head.appendChild(t);
+}
 function connect(){
  if(google_)return linked(google_.sub,google_.email);
- page(`<h2>구글 계정 연결</h2><div id="gbtn"></div><p id="err" role="alert"></p><button id="back">뒤로</button>`);
- on('back',gate);
- if(!GOOGLE_CLIENT_ID){$('gbtn').innerHTML='<button class="main" id="fake">테스트 연결 (실제 구글 아님)</button>';on('fake',()=>linked('test-google',''));return}
- const go=()=>{google.accounts.id.initialize({client_id:GOOGLE_CLIENT_ID,callback:r=>{
-   const d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(r.credential.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));linked(d.sub,d.email)}});
-  google.accounts.id.renderButton($('gbtn'),{theme:'filled_black',size:'medium',shape:'pill',text:'continue_with',logo_alignment:'center',width:220,locale:'ko'})};
- if(window.google&&google.accounts)return go();
- const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=go;t.onerror=()=>err('구글 로그인을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');document.head.appendChild(t);
+ if(gClient)return gClient.requestAccessToken({prompt:'select_account'});
+ loadGsi();alert('구글 로그인을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.');
 }
 ME||read('ms_guest',null)?tapScreen():google_?linked(google_.sub,google_.email):gate();requestAnimationFrame(loop);
+/* ===== 첫 접속: 튜토리얼 → 연습 한 판 → 메인 ===== */
+function cards(list,last,done,skip){
+ let i=0;const w=document.createElement('div');
+ w.style.cssText='position:absolute;inset:0;z-index:50';
+ w.innerHTML='<div class="screen" style="background:#0d161e"><p style="font-size:19px;color:var(--ink)"></p><button class="main"></button></div><button style="position:absolute;top:12px;right:12px">스킵 ≫</button>';
+ $('wrap').appendChild(w);
+ const p=w.querySelector('p'),[next,sk]=w.querySelectorAll('button');
+ const show=()=>{p.innerHTML=list[i];next.textContent=i<list.length-1?'다음':last};
+ next.onclick=()=>{if(++i<list.length)return show();w.remove();done()};
+ sk.onclick=()=>{w.remove();skip()};show();
+}
+function finishIntro(){save.tut=true;persist();menu()}
+function practice(){
+ start();
+ if(state!=='play')return finishIntro();
+ const hint=document.createElement('p'),sk=document.createElement('button');
+ hint.style.cssText='position:absolute;left:12px;right:12px;bottom:90px;z-index:20;pointer-events:none;color:var(--gold);font-weight:800;text-shadow:0 1px 3px #000';
+ sk.style.cssText='position:absolute;right:12px;top:120px;z-index:20';sk.textContent='튜토리얼 스킵 ≫';
+ $('wrap').append(hint,sk);
+ const end=()=>{clearInterval(id);hint.remove();sk.remove()};
+ sk.onclick=()=>{end();finishIntro()};
+ const id=setInterval(()=>{
+  if(state==='menu'){end();save.tut=true;persist();return}
+  S.hp=S.max; // 연습 중에는 죽지 않음
+  const t=S.t;
+  hint.innerHTML=t<10?'화면을 누른 채 끌어서 움직이세요':t<20?'공격은 자동! 적을 피하세요':t<32?'보석을 먹고 레벨업하세요':'실전에서는 5분 버티면 보스 등장! ('+Math.max(0,Math.ceil(45-t))+'초)';
+  if(t>=45&&state==='play'){end();cards(['연습 완료! 이제 진짜 전쟁이에요.'],'메인화면으로',finishIntro,finishIntro)}
+ },100);
+}
+function intro(){
+ if(save.tut||save.best>0)return;
+ const guide=()=>cards(['화면을 누른 채 <b>끌면 이동</b>해요.','공격은 <b>자동</b>이에요.<br><b>같은 무기를 모으면</b> 진화해요.'],'연습 시작',practice,finishIntro);
+ guide();
+}
+/* ===== 배경 음악 (직접 만든 8비트 루프) ===== */
+const BGM={lobby:[220,0,262,330,0,262,196,0,247,294,0,247,175,0,220,262],
+ play:[220,220,330,220,262,220,330,392,196,196,294,196,247,196,294,370],
+ boss:[147,147,156,147,175,147,156,147,139,139,147,139,165,156,147,139]};
+let beat=0;
+setInterval(()=>{
+ if(!ac||ac.state!=='running'||!save.sound||document.hidden||state==='pause'||state==='tut')return;
+ const inGame=state!=='menu',m=inGame?(S&&S.boss?'boss':'play'):'lobby',i=beat++%16;
+ if(m==='lobby'&&i%2)return;
+ const f=BGM[m][i];
+ if(f)beep(f,m==='lobby'?.45:.18,.022,'triangle');
+ if(i%4===0&&BGM[m][i])beep(BGM[m][i]/2,.3,.03,'sine');
+},200);
 </script>
